@@ -1,0 +1,93 @@
+body{
+ --ink:#172328;--sub:#536368;--rule:#d2dddd;--edge:#dde6e6;--hair:#bfcdcf;
+ --sel:#202b2e;--sky:#9ce4ec;--hl:#daf5f8;--hover:#eff9f9;--pink:#def4f7;
+ --shadow:0 2px 4px #1a3e4207,0 7px 18px #1d414006;--vpad:11px;--pad:clamp(16px,2vw,32px);
+ background:radial-gradient(ellipse at 90% 0,#fff9e4aa,transparent 46%),linear-gradient(120deg,#eaf4f5,#f5f7f7 56%,#edf4f3);
+ color:var(--ink)
+}
+main,section,#workspace,#list{background:transparent}
+aside{border:0;border-right:1px solid #dfe7e8;background:#fbfcfcda}
+header,.logo{height:55px;border:0}
+header{background:#ffffffa8;gap:12px;font-size:14px}
+.logo{background:none;font-size:28px;letter-spacing:-1.7px}
+.logo i{background:var(--sun);border-radius:7px;font-size:21px;padding:3px 4px}
+header #findAll{border:1px solid var(--edge);border-radius:8px;padding:7px 12px;gap:36px;color:var(--sub)}
+header #findAll small{padding:0;border:0;font:500 11px var(--digit)}
+#nav{padding:12px 10px;gap:4px}
+#nav .navItem{font-weight:500;border-radius:8px;padding:0 12px;min-height:41px;font-size:15px}
+#nav button.navItem.on{background:#c9f1f5;box-shadow:none;color:#102e36;font-weight:650}
+#nav .navItem b{background:#fceadf;color:#973b16;padding:1px 7px;border-radius:8px}
+#nav small{padding:8px 13px 6px;font-weight:500}
+#nav .secondary{margin-top:10px}
+section>.between:first-child,.editTop{
+ border:0;background:linear-gradient(105deg,#84dce9,#b4ebef 65%,#c8eff0);
+ padding-block:11px;margin-bottom:18px;min-height:60px
+}
+h1,.editTop h1{font-size:26px;font-weight:650;letter-spacing:-.035em}
+button,.act,.box,.primary,select,input,#list .rowActions button.editAction,#pane .profileHead .editAction{border-radius:7px}
+#actions button,.editTop button,.editFoot button,button.primary{min-height:37px;border:0;font-size:14px;font-weight:600;padding:8px 14px}
+#actions .box,.editTop .box{background:#ffffffc9}
+#actions .primary,.editFoot .primary,button.primary{background:#202b2e;color:white}
+#actions button:hover,button.primary:hover,.editFoot button:hover,#list .notice .act:hover{background:var(--sun);color:var(--ink)}
+#stats,.u11box,#u11menu,.u11body,#workspace:not(.overview) #list,#workspace.split #pane{
+ background:#fff;border-radius:13px;border:1px solid #e0e8e8;box-shadow:var(--shadow)
+}
+#stats{overflow:hidden}
+#stats strong,#stats button strong{font-weight:600}
+#list .u11{padding:1px 1px 12px;color:var(--ink)}
+.u11grid{gap:16px}
+.u11box{padding:18px 22px}
+.u11top h2{font-size:16px;font-weight:600}
+.u11hero{margin:13px 0;font-weight:600;font-size:clamp(29px,3.2cqw,39px)}
+.u11hero small,.u11 small{color:var(--sub);font-size:13px}
+.u11track{height:6px;border-radius:4px;overflow:hidden}
+.u11track div{background:#12b9d3}
+.u11numbers{margin-top:15px}
+.u11numbers b{font-size:19px;font-weight:600;margin-top:2px}
+#u11menu{margin-top:16px;padding:5px;gap:5px}
+#u11menu button{padding:12px 17px;font-size:15px;border:0;border-radius:9px}
+#u11menu button.picked{background:#233034;color:white}
+#u11menu .picked small{color:#d2e3e5}
+#u11menu button strong{font-size:19px}
+.u11body{margin-top:12px;padding:10px 22px}
+.u11items .u11top{color:var(--sub);border-color:var(--edge)}
+.u11 .notice{border-color:var(--edge);padding:12px 0}
+.u11 .notice:last-child{border:0}
+.u11 .notice .plain b{font-size:15px;font-weight:600}
+#list .notice .act{border:0;border-radius:7px;padding:9px 16px;background:#edf3f4;color:#152c32;font-weight:600}
+#list .notice:hover .act{background:#1d292e;color:white}
+#workspace.split #pane{padding:0 18px 32px;border:1px solid #d6e0e1}
+#pane .paneHead{background:#263438}
+#list table,#list thead th,#list td,#list th:last-child,#tools input,#tools select,.box,.act,#list .rowActions button.editAction,#pane .profileHead .editAction{border-color:var(--edge)}
+#list th,#list th:last-child,#list thead th{background:#f7fafa;font-size:13px;color:var(--sub);font-weight:550;height:43px}
+#list tbody td{font-size:15px;height:57px}
+#list td:first-child,#list td.num{font-weight:600}
+#list .rowActions button.editAction,#pane .profileHead .editAction,.box{font-weight:550;background:#f7fafa}
+#list .rowActions button.editAction:hover,#pane .profileHead .editAction:hover,.box:hover{background:var(--hl);color:var(--ink)}
+#tools #tabs{border:0;background:none}
+#tabs button{border:0;border-radius:7px;font-weight:500}
+#tabs button.on{background:#243034;color:white}
+#tools input,#tools select{font-weight:450}
+#workspace:not(.overview) #list{border-radius:12px}
+dialog{border:0;border-radius:14px;box-shadow:0 22px 80px #12373a30}
+dialog::backdrop{background:#14242c52;backdrop-filter:blur(3px)}
+dialog>.between:first-child{border:0;background:#d5f6f7}
+footer{background:transparent;border:0;color:var(--sub)}
+@media(max-width:1120px){header #findAll small,header #date{display:none}#actions button{padding-inline:9px}}
+@media(prefers-reduced-motion:no-preference){
+ button{transition:background-color .13s,color .13s,transform .1s}
+ button:active{transform:scale(.98)}
+ #pane:not(:empty){animation:enterB .18s ease-out}
+ @keyframes enterB{from{opacity:.35;transform:translateX(7px)}}
+}
+#u11menu button+button{border:0}
+#actions .box,.editTop .box,.editFoot .box{border:1px solid #14242620;font-weight:550}
+#actions .primary,#actions .quiet,.editFoot .primary{border:0;font-weight:600}
+.u11 .notice time{font:550 14px var(--face);color:#36464b;font-variant-numeric:tabular-nums}
+.u11 .notice .status12{font-size:13px;font-weight:600}
+@container(min-width:880px){
+ .u11items .notice .plain{display:grid;grid-template-columns:42% 58%;align-items:center;gap:0}
+ .u11items .notice .plain small{margin:0}
+ .u11items .notice>.act{min-width:84px}
+ .u11items .notice>b{text-align:right;min-width:104px}
+}

@@ -15,3 +15,25 @@ with tempfile.TemporaryDirectory() as tmp:
         assert json.loads(sample)==json.loads(actual)
         assert js('verify('+actual+'.map(x=>JSON.parse(x)));return "verified"').strip()=='verified'
     print('PASS: rules, persistence across processes, retries and stale-write protection')
+    old=Path(tmp)/'unit.sqlite'
+    old.write_bytes(file.read_bytes())
+    before=old.read_bytes()
+    def upgrade():
+        return json.loads(subprocess.check_output([binary,'--check-upgrade',tmp],text=True))
+    assert upgrade()==json.loads(sample)
+    assert old.read_bytes()==before
+    import sqlite3
+    current=Path(tmp)/'unit-review.sqlite'
+    with sqlite3.connect(current) as db:
+        db.execute('DELETE FROM events WHERE revision=6')
+    assert upgrade()==json.loads(sample)[:-1]
+    assert old.read_bytes()==before
+    extra=js('return JSON.stringify(more.map(x=>JSON.stringify(x)))')
+    checkfile=Path(tmp)/'third.sqlite'
+    saved=subprocess.check_output([binary,'--check',str(checkfile)],input=extra,text=True)
+    assert js('verify3('+saved+'.map(x=>JSON.parse(x)));return "verified"').strip()=='verified'
+    print('PASS: dev.2 copy-once migration, isolation, expense, reversal, concession, agent commission')
+
+    assert 'restore OK' in subprocess.check_output([binary,'--check-restore',str(current)],input=extra,text=True)
+    assert upgrade()==json.loads(extra)
+    print('PASS: database restore, failed transaction rollback and launch')
