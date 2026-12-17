@@ -6,18 +6,54 @@ function sampleData(){
    return id
  }
  for(const [i,name] of ['海棠湾 1201','河西苑 502','金湾 803','南苑 201','迎宾路商铺','松林 301'].entries()){
-   const unit=push('home',{name,city:i%2?'海拉尔':'三亚',kind:i===4?'商铺':'住宅'})
-   if(i===5)continue
+   const unit=push('home',{name,owner:i%3?'个人':'家庭',city:i%2?'海拉尔':'三亚',kind:i===4?'商铺':'住宅'})
+   if(i===5){
+     const who=push('person',{name:'刘晨',contact:'历史示例'})
+     const first=d.slice(0,7)+'-01',start=month(first,-5),end=plus(first,-1)
+     const lease=push('lease',{unit,who,day:start,start,end,amount:360000,deposit:0,cycle:'1',basis:'month'})
+     for(const [j,amount] of [35000,85000,24000,135000,49000].entries()){
+       const day=month(start,j)
+       push('pay',{lease,day,rent:360000,security:0,method:'银行转账'})
+       push('expense',{unit,day:plus(day,4),category:['物业费','维修维护','保洁','家具家电','物业费'][j],amount,method:'微信'})
+     }
+     push('close',{lease,day:end,earned:1800000,utility:0,damage:0,returnMeter:0})
+     for(const [name,person,delay] of [['青园 302','林安',3],['湖畔 601','许宁',0],['云庭 905','冯晓',-8]]){
+      const unit=push('home',{name,owner:'个人',city:'三亚',kind:'住宅'})
+      const who=push('person',{name:person,contact:'退租示例'})
+      const start=plus(d,-25),end=plus(d,-delay)
+      const lease=push('lease',{unit,who,day:start,start,end,amount:280000,deposit:300000,cycle:'0',basis:'fixed'})
+      push('pay',{lease,day:start,rent:280000,security:300000,method:'银行转账'})
+      if(delay<0)push('depart',{lease,day:plus(d,-2),note:'已交钥匙，等待最后一期账单'})
+     }
+     continue
+   }
    const who=push('person',{name:['陈雨','Alex','周晓','张林','星木工作室'][i],contact:'测试联系 '+(i+1),pet:i===0?'猫 × 1':''})
    const day=plus(d,-20),start=plus(d,[-5,-15,-12,0,-10][i])
    if(i===3){push('book',{unit,who,day,amount:300000,arrival:plus(d,2),method:'微信'});continue}
-   const lease=push('lease',{unit,who,day,start,end:plus(start,i===2?12:175),amount:400000,deposit:500000,cycle:'1',basis:'month',...(i===1?{openRent:400000,openHeld:500000,openDay:start}:{}),...(i===4?{agent:'林中介',amount:300000,fee:5000,mode:'percent',commissionPlan:'quarters',specialName:'停车费',billItems:['水费','电费']}:{})})
+   const lease=push('lease',{unit,who,day,start,end:plus(start,i===2?12:175),amount:400000,deposit:500000,cycle:'1',basis:'month',...(i===1?{openRent:400000,openHeld:500000,openDay:start}:{}),...(i===4?{agent:'林中介',amount:300000,fee:5000,mode:'percent',commissionPlan:'quarters'}:{})})
    if(i===2){
      push('pay',{lease,day:start,rent:0,security:500000,method:'微信'})
      push('close',{lease,day:d,earned:0,utility:20000,damage:0,returnMeter:0,note:'示例 · 免租期退租'})
    }else{
      if(i!==1)push('pay',{lease,day:start,rent:i===0?180000:i===4?300000:400000,security:i===4?300000:500000,method:'银行转账'})
-     if(i===1||i===0)push('charge',{lease,day:d,category:'电费',amount:18000})
+     if(i===0||i===1){
+       const rules=utilityDefaults()
+       if(i===0)rules[0].rate='3'
+       rules[1].rate=i===0?'1.5':'0.65'
+       push('utility',{utilityVersion:1,lease,day:d,rules})
+       push('utility',{utilityVersion:1,lease,day:d,readings:i===0?[{day:d,type:'租期中',values:[5000,34000,null]}]:[
+         {day:start,type:'入住',values:[128600,3280000,null]},
+         {day:plus(d,-6),type:'租期中',settled:[false,true],values:[142800,3612000,null]},
+         {day:plus(d,-1),type:'退租',values:[null,3812000,null]}]})
+     }
+     if(i===0){
+       const power=(offset,amount,collect)=>push('expense',{unit,day:plus(d,offset),amount,category:'水电及杂费',utilityLabel:'电费',utilityMode:collect?'房东代付':'房东支出',...(collect?{utilityLease:lease}:{}),method:'微信'})
+       power(-5,10000,false)
+       const paid=power(-4,6000,true)
+       push('pay',{lease,day:plus(d,-3),rent:0,security:0,surplus:0,utilPaid:6000,shares:[{id:paid,paid:6000,free:0}],method:'微信'})
+       power(-1,18000,true)
+     }
+
    }
  }
  return list

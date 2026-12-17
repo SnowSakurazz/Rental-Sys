@@ -21,15 +21,16 @@ list.querySelector=s=>rows[+s.match(/\d+/)[0]]
 const ctx={document:{createElement:element},requestAnimationFrame:cb=>cb(),matchMedia:()=>({matches:false}),$:key=>({pane,workspace,list})[key]}
 const code=fs.readFileSync('desktop/flow.js','utf8')
 vm.runInNewContext(code.slice(code.indexOf('let inlineHost=')),ctx)
-function open(i){
+function open(i,header=true){
  pane.replaceChildren()
- pane.append(...['.paneHead','.profileHead','.detailTabs','.line','.choices'].map(element))
+ if(header)pane.append(element('.paneHead'))
+ pane.append(...['.profileHead','.detailTabs','.line','.choices'].map(element))
  ctx.inlineInspector(i,true,true)
  assert.equal(rows[i].host.firstElementChild.colSpan,6)
- assert.equal(pane.children[1].children.length,2)
- assert.equal(pane.children[2].children.length,2)
+ assert.equal(pane.children[+header].children.length,2)
+ assert.equal(pane.children[1+header].children.length,2)
 }
-open(0)
+open(0,false)
 const first=rows[0].host
 open(0);assert.equal(rows[0].host,first)
 open(1);assert.equal(first.firstElementChild.firstElementChild.children.length,0)

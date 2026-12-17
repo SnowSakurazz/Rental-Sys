@@ -1,0 +1,18 @@
+const call=async x=>{
+ const key='unit.browser.finance1'
+ const previous=localStorage.getItem('unit.browser.review1')||localStorage.getItem('unit.browser.test.02')||localStorage.getItem('unit.browser.test.01')
+ if(localStorage.getItem(key)===null&&previous!==null)localStorage.setItem(key,previous)
+ const data=JSON.parse(localStorage.getItem(key)||'[]')
+ if(x.expected&&JSON.stringify(data)!==JSON.stringify(x.expected))throw Error('账本已更新，请刷新后重新核对')
+ if(x.replace){
+   if(data.length!==x.revision)throw Error('请刷新后重试')
+   localStorage.setItem(key,JSON.stringify(x.replace))
+   return x.replace
+ }
+ if(x.save){
+  if(data.length!==x.revision)throw Error('请先刷新核对已保存记录。')
+  data.push(x.save)
+  localStorage.setItem(key,JSON.stringify(data))
+ }
+ return data
+}

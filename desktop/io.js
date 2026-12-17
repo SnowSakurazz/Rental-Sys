@@ -1,8 +1,8 @@
 const utf=s=>new TextEncoder().encode(s)
 function base64(bytes){
- let text=''
- for(let i=0;i<bytes.length;i+=16000)text+=String.fromCharCode(...bytes.subarray(i,i+16000))
- return btoa(text)
+ const parts=[]
+ for(let i=0;i<bytes.length;i+=12288)parts.push(btoa(String.fromCharCode(...bytes.subarray(i,i+12288))))
+ return parts.join('')
 }
 async function download(name,data){
  if(nativeApp)return call({export:name,data:base64(data)})
@@ -51,19 +51,12 @@ function exportCells(cols,items,ledger){
  if(!ledger)return [cols,...items.map(x=>x.cells)]
  return [[...cols,'方向','状态'],...items.map(({cells,r})=>[...cells,r.direction,r.voidDay?'已撤销':r.day?'已入账':'日期待补'])]
 }
-function excel(){download('UNIT-'+names[page]+'-'+today()+'.xlsx',workbook(exportCells(currentCols,rows,page===5))).catch(e=>toast(String(e)))}
+function excel(){
+ if(page===5)return cashDesk.action('export')
+ download('UNIT-'+(outbox()?'待付款':names[page])+'-'+today()+'.xlsx',workbook(exportCells(currentCols,rows,page===5))).catch(e=>toast(String(e)))}
 async function digest(s){
  if(nativeApp)return call({hash:s})
  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',utf(s))),b=>b.toString(16).padStart(2,'0')).join('')
-}
-function device(){
- let value=localStorage.getItem('unit.device')
- if(!value){value=(nativeApp?'Mac-':'Web-')+uuid().slice(0,6);localStorage.setItem('unit.device',value)}
- return value
-}
-async function pack(records=events,files=db.files.length){
- const data={format:'UNIT-1',device:device(),time:new Date().toISOString(),count:records.length,files,records}
- return JSON.stringify({data,checksum:await digest(JSON.stringify(data))})
 }
 async function unpack(text){
  const {data,checksum}=JSON.parse(text)
@@ -71,7 +64,7 @@ async function unpack(text){
  for(const e of data.records){
    check(/^[0-9a-f-]{36}$/i.test(e.id)&&typeof e.id==='string','记录编号不正确')
    for(const [k,v] of Object.entries(e)){
-     if(['unit','who','target','lease','book','fileId'].includes(k)&&v)check(/^[0-9a-f-]{36}$/i.test(v),'引用编号不正确')
+     if(['unit','who','target','lease','book','utilityLease','fileId'].includes(k)&&v)check(/^[0-9a-f-]{36}$/i.test(v),'引用编号不正确')
      if(['start','end','day','due','arrival','openDay','signedOn'].includes(k)&&v)check(/^\d{4}-\d{2}-\d{2}$/.test(v)&&iso(new Date(v))===v,'日期不正确')
      if(['amount','deposit','security','rent','fee','discount',...extraAmounts,'bookHeld'].includes(k))check(Number.isSafeInteger(v)&&v>=0,'金额无效')
    }
@@ -82,10 +75,11 @@ async function unpack(text){
  return data
 }
 function safeFile(f){
+ if(!f||typeof f.content!=='string')return false
  return (/\.pdf$/i.test(f.name)&&f.content.startsWith('JVBER'))||(/\.jpe?g$/i.test(f.name)&&f.content.startsWith('/9j/'))||(/\.png$/i.test(f.name)&&f.content.startsWith('iVBOR'))
 }
 async function saveAttachment(i){
- const f=db.files[i]
+ const f=db.files[i].blob?await attachmentData(db.files[i]):db.files[i]
  if(safeFile(f))await download(f.name.replace(/[\\/:]/g,'_'),Uint8Array.from(atob(f.content),c=>c.charCodeAt(0)))
 }
 function chooseFileLease(i){
@@ -109,11 +103,19 @@ async function assignFileLease(i){
  }catch(error){$('err').textContent=String(error)}finally{busy=false}
 }
 function fileKinds(key){
+ if(db.cash.some(x=>x.id===key))return ['收付凭证']
  return {person:['证件','其他资料'],home:['房产证','房屋照片','户型图','其他资料'],lease:['合同','入住照片','退租照片','其他资料']}[record(key).type]
 }
 function attach(key){
- popup('添加资料','<label>类别<select id=ft>'+fileKinds(key).map(c=>option(c,c)).join('')+'</select></label><input id=pick type=file accept=".pdf,.jpg,.jpeg,.png"><p>仅 PDF、JPG、PNG。单个文件上限 '+(nativeApp?'8 MB':'1 MB，浏览器存储空间有限')+'。文件随备份保存，未加密。</p>'+button('保存附件',"upload('"+key+"')",'primary'))
- $('pick').onchange=()=>{$('err').textContent=''}
+ popup('添加资料','<label>类别<select id=ft>'+fileKinds(key).map(c=>option(c,c)).join('')+'</select></label><label class="docPicker"><span>附件</span><span class="docField"><span class="pickAction">选择文件</span><span id="pickedName" aria-live="polite">未选择文件</span><input id="pick" type="file" aria-label="选择附件" accept=".pdf,.jpg,.jpeg,.png"></span></label><p>仅 PDF、JPG、PNG。单个文件上限 '+(nativeApp?'8 MB':'1 MB，浏览器存储空间有限')+'。请勿使用真实敏感资料。</p>'+button('保存附件',"upload('"+key+"')",'primary'))
+ $('pick').onchange=()=>{
+   const name=$('pick').files[0]?.name||''
+   const label=$('pickedName')
+   label.textContent=name||'未选择文件'
+   label.title=name
+   label.classList.toggle('chosen',!!name)
+   $('err').textContent=''
+ }
 
 }
 async function upload(key){
@@ -130,182 +132,11 @@ async function upload(key){
   replay([...events,e]);apply(await commitRecord(e));$('modal').close();render();if(record(key).type==='lease')detailTab(2);toast('已保存附件 · '+f.name)
  }catch(e){$('err').textContent=e.name==='QuotaExceededError'?'浏览器存储已满，附件未保存。请导出备份后使用 Mac 版。':String(e)}finally{busy=false}
 }
-function settings(){
- popup('设置与数据','<p>内部评审版 · '+esc(device())+'　'+events.length+' 条记录 / '+db.files.length+' 个附件</p>'+'<p id="backupNote">'+esc(recoveryNote)+'</p>'+button('核对账本','healthReport()')+button('出租默认值与提醒',"edit('prefs')")+button('导出完整备份 · .unit','exportPack()','primary')+'<label>恢复 .unit 文件<input id=importFile type=file accept=".unit"></label><p>请只导入自己信任的备份。恢复会替换当前账本，不会合并。</p>'+(nativeApp?button('打开自动备份目录','call({folder:true})')+button('启用或关闭本机提醒','notifications()'):button('查看本地恢复点','recoveryList()'))+'<hr>'+button('设置或移除启动密码','changePass()')+button('立即锁定','lockNow()')+'<p>密码只限制本机界面访问。数据库、附件和备份未加密。</p>')
- $('importFile').onchange=async e=>{try{const f=e.target.files[0];if(f)await reviewRestore(await f.text())}catch(error){$('err').textContent=String(error)}}
-}
-async function previous(k){
- const s=localStorage.getItem('unit.browser.review1.'+k)
- if(!s){$('err').textContent='还没有此备份';return}
- await download('UNIT-'+k+'.unit',utf(s))
-}
-async function exportPack(){
- try{await download('UNIT-'+today()+'.unit',utf(await pack()))}catch(e){$('err').textContent=String(e)}
-}
-async function reviewRestore(s){
- const data=await unpack(s)
- const preview=inspectBooks(replay(data.records))
- const branch=events.some((e,i)=>JSON.stringify(data.records[i])!==JSON.stringify(e))
- popup('核对恢复内容',line('当前记录 → 恢复后',events.length+' → '+data.count)+line('来源',data.device)+line('时间',new Date(data.time).toLocaleString('zh-CN'))+line('记录 / 附件',data.count+' / '+data.files)+'<p class=warn>'+(branch?'当前库有备份中不存在的记录，可能来自旧版或不同分支。':'')+(preview.length?'有 '+preview.length+' 项待核对，恢复后请检查账本。':'')+'恢复前会保留当前副本。确认后将替换本机数据。</p><label>输入「恢复」确认<input id=confirmRestore></label><button class=primary id=restore>确认替换</button>')
- $('restore').onclick=async()=>{
-   if($('confirmRestore').value!=='恢复'||busy)return
-   busy=true
-   try{
-     const snapshot=await pack()
-     await unpack(snapshot)
-     await writeLocked(async ()=>{
-       const replace=data.records.map(x=>JSON.stringify(x))
-       if(!nativeApp){
-         await call({expected:storedRows})
-         await webRecovery('before-'+uuid(),snapshot)
-       }
-       const rows=await call({snapshot,replace,revision:events.length,expected:storedRows})
-       apply(rows)
-       await saveRecovery(rows)
-       return rows
-     })
-     
-     $('modal').close();states.forEach(s=>Object.assign(s,{q:'',city:'',period:'',owner:'',ledgerCategory:'',tab:0,selected:'',trail:[],receipt:'',sort:null}));go(0);toast('已恢复')
-   }catch(e){$('err').textContent=String(e)}finally{busy=false}
- }
-}
-const passKey='unit.review.pass'
-async function keyHash(input,salt){
- const k=await crypto.subtle.importKey('raw',utf(input),'PBKDF2',false,['deriveBits'])
- return base64(new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:utf(salt),iterations:200000},k,256)))
-}
-async function validPass(text){
- const saved=localStorage.getItem(passKey)
- if(!saved)return true
- const [salt,hash]=saved.split(':')
- return hash===await keyHash(text,salt)
-}
-function changePass(){
- popup('本机启动密码','<label>原密码（首次留空）<input type=password id=old></label><label>新密码（至少 6 位，留空移除）<input type=password id=newPass></label><label>重复新密码<input type=password id=twice></label><button class=primary id=change>保存</button>')
- $('change').onclick=async()=>{
-  try{
-   const value=$('newPass').value,salt=uuid()
-   check(await validPass($('old').value),'原密码错误')
-   check(value===$('twice').value&&(!value||value.length>=6),'请核对新密码和长度')
-   if(value)localStorage.setItem(passKey,salt+':'+await keyHash(value,salt))
-   else localStorage.removeItem(passKey)
-   settings()
-  }catch(e){$('err').textContent=String(e)}
- }
-}
-function lockNow(){
- if(!localStorage.getItem(passKey)){changePass();return}
- document.body.classList.add('locked')
- popup('UNIT · 已锁定','')
- $('modal').innerHTML='<h2>UNIT · 已锁定</h2><form id=unlock><label>启动密码<input id=pass type=password required></label><button class=primary>解锁</button><p id=err></p></form>'
- $('modal').oncancel=e=>e.preventDefault()
- $('unlock').onsubmit=async e=>{
-   e.preventDefault()
-   if(!await validPass($('pass').value)){$('err').textContent='密码错误';return}
-   $('modal').oncancel=null;$('modal').close();document.body.classList.remove('locked')
-   if(!db)await start()
- }
-}
-async function notifications(){
- try{
-  const enabled=localStorage.getItem('unit.alert')==='yes'
-  if(!enabled)check(await call({notify:'今日租务待办 '+tasks().length+' 项'}),'未获得权限，总览提醒仍可用')
-  localStorage.setItem('unit.alert',enabled?'no':'yes')
-  $('err').textContent=enabled?'已关闭':'已开启，每日打开时汇总'
- }catch(e){$('err').textContent=String(e)}
-}
-async function onReady(){
- if(typeof window==='undefined')return
- try{
-   if(events.length)await writeLocked(()=>saveRecovery(storedRows))
-   if(nativeApp&&localStorage.getItem('unit.alert')==='yes'&&tasks().length&&localStorage.getItem('lastReminder')!==today()){
-    if(await call({notify:'今日租务待办 '+tasks().length+' 项'}))localStorage.setItem('lastReminder',today())
-   }
- }catch(e){$('status').textContent='请检查备份及提醒设置'}
-}
-let recoveryNote='暂无自动备份。请定期导出到另一台设备。'
-function writeLocked(fn){
- return !nativeApp&&typeof navigator!=='undefined'&&navigator.locks?navigator.locks.request('unit-ledger-v1',fn):fn()
-}
-function backupSlots(d){
- return ['day-'+d,'week-'+plus(d,-((new Date(d).getUTCDay()+6)%7))]
-}
-function pruneKeys(keys){
- return [['day-',7],['week-',4]].flatMap(([p,n])=>keys.filter(k=>k.startsWith(p)).sort().reverse().slice(n))
-}
-function webRecovery(key,value){
- const demo=typeof sampleStore!=='undefined'
- if(demo){
-   if(key)sampleStore.set('s:'+key,value)
-   const keys=[...sampleStore.keys()].filter(k=>k.startsWith('s:')).map(k=>k.slice(2))
-   for(const k of pruneKeys(keys))sampleStore.delete('s:'+k)
-   return keys.filter(k=>sampleStore.has('s:'+k)).map(k=>[k,sampleStore.get('s:'+k)])
- }
- return new Promise((resolve,reject)=>{
-   const req=indexedDB.open('UNIT.Backups.'+location.pathname,1)
-   req.onupgradeneeded=()=>req.result.createObjectStore('copies')
-   req.onerror=()=>reject(req.error)
-   req.onsuccess=()=>{
-     const conn=req.result,tx=conn.transaction('copies',key?'readwrite':'readonly'),s=tx.objectStore('copies'),out=[]
-     tx.oncomplete=()=>{conn.close();resolve(out)}
-     tx.onabort=()=>{conn.close();reject(tx.error||Error('备份校验失败'))}
-     if(key){
-       s.put(value,key)
-       const read=s.get(key)
-       read.onsuccess=()=>{if(read.result!==value)tx.abort()}
-       const keys=s.getAllKeys()
-       keys.onsuccess=()=>pruneKeys(keys.result).forEach(k=>s.delete(k))
-     }else{
-       const c=s.openCursor()
-       c.onsuccess=()=>{const r=c.result;if(r){out.push([r.key,r.value]);r.continue()}}
-     }
-   }
- })
-}
-async function saveRecovery(rows){
- if(typeof window==='undefined')return true
- try{
-   const records=rows.map(x=>JSON.parse(x))
-   const snapshot=await pack(records,replay(records).files.length)
-   const checked=await unpack(snapshot),slots=backupSlots(today())
-   if(nativeApp)await call({snapshot,slots,expected:rows})
-   else {
-     await call({expected:rows})
-     for(const name of slots)await webRecovery(name,snapshot)
-   }
-   recoveryNote=(typeof sampleStore!=='undefined'?'演示恢复点 · 刷新清空':'自动备份已校验')+' · '+new Date(checked.time).toLocaleString('zh-CN')+' · '+records.length+' 条。保留最近 7 个有记录的日期及 4 周。'
-   return true
- }catch(err){
-   recoveryNote=String(err).includes('账本已更新')?'自动备份失败，账本已更新，请刷新后再操作。':'自动备份失败，账本已保存。请导出完整备份并检查空间。'
-   $('status').textContent=recoveryNote
-   return false
- }
-}
+function settings(){if($('modal').open)$('modal').close();go(9)}
+let recoveryNote='请设置加密备份目录或导出备份'
 async function commitRecord(e){
- e.recordedAt=new Date().toISOString();const original=storedRows.slice()
- return writeLocked(async ()=>{
-   const result=await call({save:JSON.stringify(e),revision:original.length,expected:original})
-   await saveRecovery(result)
-   return result
- })
-}
-async function recoveryList(){
- try{
-   const copies=await webRecovery()
-   for(const k of ['before','daily']){
-     const v=localStorage.getItem('unit.browser.review1.'+k)
-     if(v)copies.push([k,v])
-   }
-   const items=copies.map(([key,text])=>{
-     let d;try{d=JSON.parse(text).data}catch{}
-     return {key,text,time:d?.time||'',n:d?.count||0}
-   }).sort((a,b)=>b.time.localeCompare(a.time))
-   popup('本地恢复点','<p>仅限此文件和浏览器。清理浏览器数据会删除恢复点，请另存一份到其他设备。</p>'+ (items.map(({key,time,n},i)=>'<div class="line"><span>'+ (key.startsWith('before')?'替换前':key.startsWith('week')?'每周':'每日')+' · '+esc(new Date(time).toLocaleString('zh-CN'))+' · '+esc(n)+' 条</span><button class="box" id="rec'+i+'">导出</button></div>').join('')||'<p>尚无恢复点</p>')+button('返回设置','settings()'))
-   items.forEach(({text},i)=>$('rec'+i).onclick=async()=>{
-     try{const d=await unpack(text);await download('UNIT-'+d.time.slice(0,10)+'-'+i+'.unit',utf(text))}
-     catch{$('err').textContent='备份校验或导出失败，原账本未变更'}
-   })
- }catch(e){$('err').textContent=String(e)}
+ e.recordedAt=new Date().toISOString()
+ return vaultSave([e])
 }
 function healthReport(){
  const issues=inspectBooks(db)
@@ -323,5 +154,62 @@ function confirmSimilar(e,next,f){
  return false
 }
 
-if(localStorage.getItem(passKey))lockNow();else start()
 
+
+
+// Report worksheets are real Excel tables. Keep monetary values in fen until serialization.
+function reportWorkbook(r){
+ const dates=[r.filters.from,r.filters.until]
+ const sums=x=>[x.incoming,x.outgoing,x.net]
+ const sheets=[
+ ['月度收支',['月份','流入','流出','净现金流','租金净收','筛选开始','筛选结束'],'tmmmmdd',r.series.map(x=>[x.key,...sums(x),x.rent,...dates])],
+ ['房源对比',['城市','房源','流入','流出','净现金流','租金净收','应收租金','租期覆盖率','当前押金','剩余定金','待付佣金','余额日期'],'ttmmmmmpmmmd',r.properties.map(x=>[x.h.city,x.h.name,...sums(x),x.rent,x.due,x.coverage,x.held,x.booked,x.commission,r.now])],
+ ['收付分类',['分类','流入','流出','净现金流'],'tmmm',r.categories.map(x=>[x.key,...sums(x)])],
+ ['流水明细',['收付日期','城市','房源','合同编号','交易对象','分类','流入','流出','净额','方式','来源','备注','交易编号'],'dtttttmmmtttt',r.flows.map(x=>[x.day,x.home.city,x.home.name,r.numbers.get(x.lease)||'',x.person?.name||x.vendor||'',x.category,Math.max(0,x.amount),Math.max(0,-x.amount),x.amount,x.method||'',x.origin,x.note||'',x.id])],
+ ['未来待收',['应收日','城市','房源','合同编号','租客','待收租金','统计日'],'dttttmd',r.future.map(x=>[x.day,x.l.home.city,x.l.home.name,x.l.number,x.l.person.name,x.left,r.now])]
+ ]
+ if(r.forecast){
+   sheets.splice(0,4)
+   sheets.push(['截至今日未收',sheets[0][1],'dttttmd',r.late.map(x=>[x.day,x.l.home.city,x.l.home.name,x.l.number,x.l.person.name,x.left,r.now])])
+ }else if(r.previous){
+   const prev=r.previous
+   sheets.push(['期间对比',['期间','开始日期','结束日期','流入','流出','净现金流','租金净收'],'tddmmmm',[['本期',r],['对比期',prev]].map(([name,x])=>[name,x.filters.from,x.filters.until,...sums(x.t),x.t.rent])])
+ }
+ return tableWorkbook(sheets)
+}
+// Quote all CSV fields. Neutralize formulas only for text, keeping signed amounts numeric.
+function cashCSV([,headers,types,rows]){
+ const quote=v=>'"'+String(v).replaceAll('"','""')+'"'
+ const cell=(v,k)=>types[k]==='m'?(v/100).toFixed(2):types[k]==='t'&&/^[\s\u0000-\u001f]*[=+@-]/.test(String(v))?"'"+v:v
+ return utf('\uFEFF'+[headers,...rows.map(row=>row.map(cell))].map(row=>row.map(quote).join(',')).join('\r\n'))
+}
+function tableWorkbook(sheets){
+ const base='http://schemas.openxmlformats.org/',ns=base+'spreadsheetml/2006/main',rel=base+'officeDocument/2006/relationships'
+ const links=items=>'<Relationships xmlns="'+base+'package/2006/relationships">'+items.map(([type,path],i)=>'<Relationship Id="rId'+(i+1)+'" Type="'+rel+'/'+type+'" Target="'+path+'"/>').join('')+'</Relationships>'
+ const files={'_rels/.rels':links([['officeDocument','xl/workbook.xml']])}
+ const parts=[['workbook.xml','sheet.main'],['styles.xml','styles']]
+ const xml=v=>esc(String(v)).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'')
+ files['xl/workbook.xml']='<workbook xmlns="'+ns+'" xmlns:r="'+rel+'"><sheets>'+sheets.map(([name],i)=>'<sheet name="'+name+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join('')+'</sheets></workbook>'
+ files['xl/_rels/workbook.xml.rels']=links([...sheets.map((_,i)=>['worksheet','worksheets/sheet'+(i+1)+'.xml']),['styles','styles.xml']])
+ files['xl/styles.xml']='<styleSheet xmlns="'+ns+'"><numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/></numFmts><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4">'+[0,4,164,10].map(n=>'<xf numFmtId="'+n+'" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>').join('')+'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'
+ sheets.forEach(([name,cols,types,rows],i)=>{
+   const n=i+1,table='tables/table'+n+'.xml',sheet='worksheets/sheet'+n+'.xml'
+   const ref='A1:'+String.fromCharCode(64+cols.length)+Math.max(2,rows.length+1)
+   const body=[cols,...rows].map((row,j)=>'<row r="'+(j+1)+'">'+row.map((v,k)=>{
+     const cell='<c r="'+String.fromCharCode(65+k)+(j+1)+'"',type=j?types[k]:'t'
+     if(type==='t'||type==='d'&&!v)return cell+' t="inlineStr"><is><t xml:space="preserve">'+xml(v)+'</t></is></c>'
+     const num=type==='d'?Date.parse(v)/86400000+25569:type==='m'?v/100:v
+     check(Number.isFinite(num),'请核对报表日期和金额')
+     return cell+' s="'+({m:1,d:2,p:3,n:0})[type]+'"><v>'+num+'</v></c>'
+   }).join('')+'</row>').join('')
+   parts.push([sheet,'worksheet'],[table,'table'])
+   files['xl/'+sheet]='<worksheet xmlns="'+ns+'" xmlns:r="'+rel+'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+cols.map((label,k)=>'<col min="'+(k+1)+'" max="'+(k+1)+'" width="'+(label==='交易编号'?40:label==='备注'?32:types[k]==='t'?22:17)+'" customWidth="1"/>').join('')+'</cols><sheetData>'+body+'</sheetData><tableParts count="1"><tablePart r:id="rId1"/></tableParts></worksheet>'
+   files['xl/worksheets/_rels/sheet'+n+'.xml.rels']=links([['table','../'+table]])
+   files['xl/'+table]='<table xmlns="'+ns+'" id="'+n+'" name="UnitData'+n+'" displayName="UnitData'+n+'" ref="'+ref+'" totalsRowShown="0"><autoFilter ref="'+ref+'"/><tableColumns count="'+cols.length+'">'+cols.map((c,k)=>'<tableColumn id="'+(k+1)+'" name="'+xml(c)+'"/>').join('')+'</tableColumns><tableStyleInfo name="TableStyleMedium2" showRowStripes="1"/></table>'
+ })
+ files['[Content_Types].xml']='<Types xmlns="'+base+'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'+parts.map(([path,type])=>'<Override PartName="/xl/'+path+'" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.'+type+'+xml"/>').join('')+'</Types>'
+ return zip(files)
+}
+
+// UNIT boot
+vaultGate()

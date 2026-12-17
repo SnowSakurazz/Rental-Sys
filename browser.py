@@ -1,23 +1,32 @@
 from pathlib import Path
+import re,hashlib,base64
+def protected(html):
+    hashes=["'sha256-"+base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()+"'" for script in re.findall('<script>(.*?)</script>',html,re.S)]
+    return html.replace("script-src 'self';","script-src "+' '.join(hashes)+";")
 html=Path('desktop/index.html').read_text()
 html=html.replace('<link rel="stylesheet" href="visual.css">','<style>\n'+Path('desktop/visual.css').read_text()+'\n</style>')
-js=Path('desktop/app.js').read_text().replace('const call=x=>window.webkit.messageHandlers.unit.postMessage(x)',Path('desktop/browser-adapter.txt').read_text()).replace('● 本地已保存','● 浏览器测试库').replace('请通过 UNIT.app 打开。','浏览器本地存储不可用。')
-html=html.replace('正式测试版','浏览器测试版 · 与 Mac 应用数据独立').replace('这台 Mac 上','此浏览器的本地存储中')
-for file,src in [('rules',Path('desktop/rules.js').read_text()),('app',js),('features',Path('desktop/features.js').read_text()),('flow',Path('desktop/flow.js').read_text()),('motion',Path('desktop/motion.js').read_text()),('io',Path('desktop/io.js').read_text())]:
+js=Path('desktop/app.js').read_text().replace('const call=x=>window.webkit.messageHandlers.unit.postMessage(x)',Path('legacy/browser-adapter.txt').read_text()).replace('● 本地已保存','● 浏览器测试库').replace('请通过 UNIT.app 打开。','浏览器本地存储不可用。')
+html=html.replace('Mac 本地版','浏览器测试版 · 与 Mac 应用数据独立').replace('这台 Mac 上','此浏览器的本地存储中')
+for file,src in [(n,Path('desktop/'+n+'.js').read_text()) for n in ('ledger','security','controls','cashflow')]+[('rules',Path('desktop/rules.js').read_text()),('app',js),('features',Path('desktop/features.js').read_text()),('flow',Path('desktop/flow.js').read_text()),('motion',Path('desktop/motion.js').read_text()),('desk',Path('desktop/desk.js').read_text()),('utilities',Path('desktop/utilities.js').read_text()),('io',Path('desktop/io.js').read_text())]:
     html=html.replace('<script src="'+file+'.js"></script>','<script>\n'+src+'\n</script>')
 Path('build').mkdir(exist_ok=True)
-Path('build/UNIT-Browser.html').write_text(html)
+vaultTag='<script src="vault.js"></script>'
+secure=html.replace(vaultTag,'<script>'+Path('desktop/vault.js').read_text()+'</script>').replace('● 浏览器测试库','● 账本已加密')
+secure=secure.replace(Path('legacy/browser-adapter.txt').read_text(),"const call=async()=>{throw Error('请先解锁账本')}")
+Path('build/UNIT-Secure.html').write_text(protected(secure))
+html=html.replace(vaultTag,'<script>'+Path('legacy/browser.js').read_text()+'</script>').replace('return vaultSave([e])','return testCommit(e)').replace('// UNIT boot\nvaultGate()', '// UNIT boot\nstart()')
+Path('build/UNIT-Browser.html').write_text(protected(html))
 # A separate in-memory build for walkthroughs. It never reads the browser database.
 demo=html.replace('localStorage','memoryStorage').replace('const call=async',Path('desktop/sample.txt').read_text()+'\nconst call=async')
-demo=demo.replace('● 浏览器测试库','● 虚构示例 · 刷新重置').replace('浏览器测试版 · 与 Mac 应用数据独立','演示版 · 刷新恢复示例').replace('UNIT V0.2 · 租务总览','UNIT V0.2 · 示例体验')
-demo=demo.replace('<span id=date>',r'''<button class="quiet" onclick="window.open(location.href.split('#')[0]+'#empty','_blank','noopener')">空白试用 ↗</button><span id=date>''')
-Path('build/UNIT-Demo.html').write_text(demo)
+demo=demo.replace('● 浏览器测试库','● 虚构示例 · 刷新重置').replace('浏览器测试版 · 与 Mac 应用数据独立','演示版 · 刷新恢复示例').replace('UNIT V1.3 · 租务总览','UNIT V1.3 · 示例体验')
+demo=demo.replace('<span id=date>',r'''<button class="quiet" data-unit="blankDemo()">空白试用 ↗</button><span id=date>''')
+Path('build/UNIT-Demo.html').write_text(protected(demo))
 # Start a separate in-memory walkthrough in the tenant inspector.
 example=demo.replace("go(0);onReady()", "go(2);selectRow(0);onReady()")
 assert example != demo
-Path('build/UNIT-Tenant-Demo.html').write_text(example)
+Path('build/UNIT-Tenant-Demo.html').write_text(protected(example))
 
-Path('build/UNIT-Ledger-Demo.html').write_text(demo.replace('go(0);onReady()', 'go(5);sortBy(5);onReady()'))
+Path('build/UNIT-Ledger-Demo.html').write_text(protected(demo.replace('go(0);onReady()', 'go(5);sortBy(5);onReady()')))
 
 # Design lab uses the demo adapter and switches presentation without reloading data.
 controls="""<style>
@@ -34,4 +43,4 @@ function chooseStyle(b){
 }
 </script></html>""")
 assert 'localStorage' not in lab and 'id="lookB"' in lab
-Path('build/UNIT-Style-B.html').write_text(lab)
+Path('build/UNIT-Style-B.html').write_text(protected(lab))

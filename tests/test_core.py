@@ -2,7 +2,7 @@ import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
-from core import balances, checkout, connect, due_status, lease, post, quarterly
+from legacy.spec.core import balances, checkout, connect, due_status, lease, post, quarterly
 
 
 class TestRent(unittest.TestCase):

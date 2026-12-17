@@ -2,7 +2,8 @@
 import json, subprocess, tempfile
 from pathlib import Path
 
-binary = 'build/UNIT.app/Contents/MacOS/UNIT'
+binary = 'build/legacy-check'
+subprocess.run(['swiftc','-DLEGACY_TEST','-module-cache-path','build/modules','desktop/main.swift','desktop/LocalStore.swift','legacy/SQLite.swift','-o',binary],check=True)
 with tempfile.TemporaryDirectory() as tmp:
     file=Path(tmp)/'test.sqlite'
     script=Path(tmp)/'run.js'
@@ -23,7 +24,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert upgrade()==json.loads(sample)
     assert old.read_bytes()==before
     import sqlite3
-    current=Path(tmp)/'unit-review.sqlite'
+    current=Path(tmp)/'unit-finance.sqlite'
     with sqlite3.connect(current) as db:
         db.execute('DELETE FROM events WHERE revision=6')
     assert upgrade()==json.loads(sample)[:-1]
@@ -37,3 +38,10 @@ with tempfile.TemporaryDirectory() as tmp:
     assert 'restore OK' in subprocess.check_output([binary,'--check-restore',str(current)],input=extra,text=True)
     assert upgrade()==json.loads(extra)
     print('PASS: database restore, failed transaction rollback and launch')
+
+    review=Path(tmp)/'unit-review.sqlite'
+    current.rename(review)
+    snapshot=review.read_bytes()
+    assert upgrade()==json.loads(extra) and review.read_bytes()==snapshot
+    assert current.exists()
+    print('PASS: dev.6 snapshot takes precedence, original unchanged')

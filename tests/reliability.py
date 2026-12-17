@@ -11,7 +11,7 @@ s=storage+Path('desktop/rules.js').read_text()+'\n'+scripts.split("const call=as
 const window={},sampleStore=new Map(),nativeApp=false,today=()=>'2026-12-15',uuid=()=>crypto.randomUUID(),extraAmounts=[],status={},$=()=>status
 let events=[],db=replay(events),storedRows=[]
 const money=String
-"""+Path('desktop/io.js').read_text().split("if(localStorage.getItem(passKey))")[0]+"""
+"""+Path('legacy/browser.js').read_text()+'\n'+Path('desktop/io.js').read_text().replace('return vaultSave([e])','return testCommit(e)').split("// UNIT boot")[0]+"""
 const start={id:uuid(),type:'home',v:1,name:'测试',city:'三亚'}
 const a=await commitRecord(start)
 check(a.length===1&&sampleStore.size===2,'save')

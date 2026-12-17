@@ -20,7 +20,7 @@ try{
      check(!field('agent').disabled,'show agent')
      field('agent').value='Agent'
      field('broker12').value='0';field('broker12').dispatchEvent(new Event('input',{bubbles:true}))
-     field('item0').checked=true
+     check($('urEditor'),'fee settings')
    }
    f.requestSubmit()
    await wait(()=>!busy)
@@ -30,11 +30,32 @@ try{
    await fill('home',{name:'海景公寓 1201',city:'示例市'})
    await fill('person',{name:'Alex',contact:'test',pets12:'1',petKind:'猫',petCount:'2'})
    await fill('book',{amount:'3000',day:'2026-11-25'})
-   await fill('lease',{specialOn:'1',specialName:'停车费',amount:'4000',start:'2026-12-14',end:'2027-12-13',deposit:'5000',book:db.bookings[0].id})
+   await fill('lease',{amount:'4000',start:'2026-12-14',end:'2027-12-13',deposit:'5000',book:db.bookings[0].id})
    await fill('pay',{day:'2026-12-14',rent:'6000'})
  }
  check(db.leases[0].held===500000&&db.leases[0].next.left===(db.leases[0].openRent?590000:600000),'lease')
  for(let i=0;i<7;i++){go(i);if(rows.length)selectRow(0)}
+ for(const pg of [1,2]){
+   go(pg);clearAll()
+   const row=document.querySelector('#list tr.dataRow')
+   row.click()
+   const pane=$('pane'),contract=pane.querySelector('.contractLink')
+   check(!pane.querySelector('.paneHead')&&contract,'compact profile '+pg)
+   check(!contract.title&&contract.querySelector('.entryArrow svg'),'contract arrow')
+   if(pg===1){
+     const a=pane.querySelector('.expenseShortcut'),b=pane.querySelector('.uploadAction')
+     check(a.classList.contains('box')&&b.classList.contains('box'),'equal actions')
+     a.click()
+     check($('modal').open&&$('form').elements.namedItem('unit').value===db.homes[0].id,'linked expense')
+     $('modal').close()
+   }
+   contract.click()
+   check(pane.querySelector('.leaseNumber')?.textContent===db.leases[0].number,'contract number')
+   pane.querySelector('.paneHead button').click()
+   check(pane.querySelector('.contractLink'),'return to profile')
+   row.click()
+   check(!st().trail.length,'row closes profile')
+ }
  go(5);clearAll();check(rows.length===(db.leases[0].openRent?5:3),'cash')
  sortBy(5)
  const th=document.querySelector('#list .amountHead'),td=document.querySelector('#list td.num')
@@ -45,7 +66,7 @@ try{
  go(2);selectRow(0);check($('pane').innerText.includes('合同附件'),'tenant files')
  follow(db.leases[0].id,2);check($('pane').innerText.includes('test.pdf'),'lease files')
  check(db.people[0].pet==='猫 × 2'&&db.files[0].name==='test.pdf'&&db.files[0].target===db.leases[0].id,'pdf and pet')
- check(db.leases[0].signedOn===''&&!db.leases[0].agent&&chargeItems(db.leases[0]).join()==='水费,停车费','contract')
+ check(db.leases[0].signedOn===''&&!db.leases[0].agent&&utilityFor(db.leases[0]).fees[0].payer==='租客付','contract')
  findAll()
  check($('hits').innerText.includes('最近'),'recent')
  $('finder').value='签约';$('finder').oninput()
@@ -73,9 +94,8 @@ try{
  const fields=$('form').elements
  check(!fields.namedItem('amount').value&&fields.namedItem('vendor').value==='甲'&&fields.namedItem('category').value==='物业费','repeat expense')
  $('modal').close()
- edit('charge',db.leases[0].id)
- const category=$('form').elements.namedItem('category'); category.value='停车费';category.dispatchEvent(new Event('input',{bubbles:true}))
- check($('form').elements.namedItem('amount').value==='','custom charge entered manually')
+ edit('expense')
+ check($('urButton')&&$('urParent'),'utility menu')
  await call({result:'PASS'})
 }catch(e){await call({result:String(e)+' '+e.stack})}
 })()

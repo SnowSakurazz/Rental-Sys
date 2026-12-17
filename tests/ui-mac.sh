@@ -20,7 +20,7 @@ swiftc -swift-version 5 -module-cache-path "$PWD/build/modules" "$tmp/main.swift
 codesign --force --sign - "$tmp/Check.app"
 for i in 1 2; do
  open -n -g -W "$tmp/Check.app"
- cat "$tmp/Backups/QA.txt"
- grep -qx 'PASS' "$tmp/Backups/QA.txt"
- mv "$tmp/Backups/QA.txt" "$tmp/pass$i.txt"
+ cat "$tmp/FinanceBackups/QA.txt"
+ grep -qx 'PASS' "$tmp/FinanceBackups/QA.txt"
+ mv "$tmp/FinanceBackups/QA.txt" "$tmp/pass$i.txt"
 done

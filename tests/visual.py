@@ -29,8 +29,8 @@ for suffix in ('Browser','Demo'):
     assert css in html and Path('desktop/motion.js').read_text() in html
     assert '<script src=' not in html and '<link rel="stylesheet"' not in html
     assert 'prefers-reduced-motion' in html
-    assert 'V0.2.9' in html and 'filterTrigger' in html and 'archiveAction' in html
+    assert 'V1.3.0' in html and 'filterTrigger' in html and 'archiveAction' in html
     assert ('localStorage' in html)==(suffix=='Browser')
-    assert 'data:font/' not in html and 'Smiley Sans' not in html and 'MiSans VF' in html
+    assert 'data:font/' not in html and 'Smiley Sans' not in html and 'MiSans VF' in html and 'WenYuan Rounded SC VF' in html
     assert 'inlineInspector' in html and 'rowPlus' in html
     print(suffix,'standalone OK')

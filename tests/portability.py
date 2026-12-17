@@ -8,7 +8,7 @@ if '--verify' in sys.argv:
         assert '<v>-200.50</v>' in sheet and '<v>6000.00</v>' in sheet and '甲&amp;乙' in sheet
         print('PASS: Excel archive, cell text and numerical values')
     exit()
-src=Path('desktop/rules.js').read_text()+'\n'+Path('tests/flow.js').read_text()+'\n'+Path('desktop/io.js').read_text().split('if(localStorage.getItem(passKey))')[0]
+src=Path('desktop/rules.js').read_text()+'\n'+Path('tests/flow.js').read_text()+'\n'+Path('legacy/browser.js').read_text()+'\n'+Path('desktop/io.js').read_text().replace('return vaultSave([e])','return testCommit(e)').split('// UNIT boot')[0]
 src=next(x for x in Path("desktop/features.js").read_text().splitlines() if x.startswith("const extraAmounts="))+"\n"+src
 Path('build/portability.mjs').write_text("""
 import {writeFileSync} from 'node:fs'
